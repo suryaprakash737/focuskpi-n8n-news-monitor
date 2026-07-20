@@ -1,0 +1,311 @@
+{
+  "name": "AI-Powered Competitor News Monitor & Weekly Digest",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {}
+          ]
+        }
+      },
+      "id": "b5083752-849b-4445-a686-f30e7a71262c",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -720,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://techcrunch.com/feed/",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "fcb97979-e7ca-47cc-bbad-6616078183f1",
+      "name": "HTTP Request - TechCrunch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -496,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "dd25b994-aa7b-42e4-9e77-dbc57db545bb",
+      "name": "XML - TechCrunch",
+      "type": "n8n-nodes-base.xml",
+      "typeVersion": 1,
+      "position": [
+        -272,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://venturebeat.com/feed/",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "c1495fde-81b2-4fbe-a42c-f2b2228dd30c",
+      "name": "HTTP Request - VentureBeat",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -496,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "760781d9-c94d-4a0d-90f3-3598bb476902",
+      "name": "XML - VentureBeat",
+      "type": "n8n-nodes-base.xml",
+      "typeVersion": 1,
+      "position": [
+        -272,
+        256
+      ]
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -48,
+        48
+      ],
+      "id": "8f90e53c-cfa9-4347-b620-45c36505da85",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a precise news summarization assistant. You must only use information contained in the articles provided to you in the user message. Do not invent, assume, or add any facts, statistics, quotes, or details that are not explicitly present in the provided articles. If the articles do not contain enough information to make a claim, do not make that claim. Always include the original article link when referencing a specific article."
+            },
+            {
+              "content": "=Summarize the following AI and automation news articles into a professional weekly digest.\n\nRequirements:\n- Write a short overall summary paragraph of 3–5 sentences covering the week’s main themes.\n- Provide exactly 5 key takeaways as a bulleted list—no more and no fewer.\n- Select only the five most important and distinct developments.\n- Prioritize topic variety and avoid including similar stories twice.\n- Include at least one takeaway from TechCrunch and at least one from VentureBeat, as long as relevant articles from both sources are available.\n- Use only the information contained in the articles below.\n- Each takeaway must include the original article link in parentheses at the end.\n- Do not invent facts, statistics, quotes, or details.\n- Before finalizing, count the takeaways and revise the response if there are not exactly five.\n- Do not include a title or a \"Key Takeaways\" heading. Start directly with the summary paragraph, followed by exactly five bullet points.\n\nArticles:\n{{ $json.articles.map((a, i) => `${i + 1}. Title: ${a.title}\nSource: ${a.source}\nPublished: ${a.pubDate}\nLink: ${a.link}\nDescription: ${a.description}\n`).join('\\n') }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "maxTokens": 2500,
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        368,
+        48
+      ],
+      "id": "f3607302-68b4-4f71-be1b-d048da6606f4",
+      "name": "Message a model",
+      "credentials": {
+        "openAiApi": {
+          "id": "xy6roVrImZfO06VW",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "suryaprakashu55@gmail.com",
+        "subject": "=Weekly AI & Automation Digest — {{ $json.generatedDate }}",
+        "message": "={{ $json.digestHtml }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        928,
+        48
+      ],
+      "id": "174f854c-a5b0-463f-805c-83cc418b926d",
+      "name": "Send a message",
+      "webhookId": "e5bbb973-7e45-487d-83a3-d74a62043a71",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "O2KNJbQUDIGIbjOB",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Grab both incoming items (one per RSS source) — using the recommended n8n method\nconst allItems = $input.all();\n\nlet allArticles = [];\n\n// Loop through each source's item and pull out its article list\nfor (const entry of allItems) {\n  const channel = entry.json.rss?.channel;\n  if (!channel || !channel.item) continue;\n\n  // Identify the source from the channel title (e.g. \"TechCrunch\" or \"VentureBeat\")\n  const channelTitle = (channel.title || '').toString();\n  let source = 'Unknown';\n  if (channelTitle.toLowerCase().includes('techcrunch')) source = 'TechCrunch';\n  else if (channelTitle.toLowerCase().includes('venturebeat')) source = 'VentureBeat';\n\n  // Some feeds return a single object instead of an array if there's only one article\n  const articles = Array.isArray(channel.item) ? channel.item : [channel.item];\n\n  for (const article of articles) {\n    // --- HTML cleaning: strip tags and decode common entities from the description ---\n    let cleanDescription = (article.description || '').toString();\n    cleanDescription = cleanDescription\n      .replace(/<[^>]*>/g, '')       // strip any leftover HTML tags\n      .replace(/&nbsp;/g, ' ')\n      .replace(/&amp;/g, '&')\n      .replace(/&#8217;/g, \"'\")\n      .replace(/&#8216;/g, \"'\")\n      .replace(/&#8220;/g, '\"')\n      .replace(/&#8221;/g, '\"')\n      .replace(/&#8211;/g, '-')\n      .replace(/&#8230;/g, '...')\n      .replace(/\\s+/g, ' ')\n      .trim();\n\n    allArticles.push({\n      title: (article.title || '').toString().trim(),\n      link: article.link || '',\n      pubDate: article.pubDate || '',\n      description: cleanDescription,\n      source: source\n    });\n  }\n}\n\n// Deduplicate by link (most reliable unique identifier)\nconst seenLinks = new Set();\nlet dedupedArticles = [];\n\nfor (const article of allArticles) {\n  if (!article.link || seenLinks.has(article.link)) continue;\n  seenLinks.add(article.link);\n  dedupedArticles.push(article);\n}\n\n// --- 7-day filter: only keep articles published within the last 7 days ---\nconst sevenDaysAgo = new Date();\nsevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);\n\ndedupedArticles = dedupedArticles.filter(article => {\n  const parsedDate = new Date(article.pubDate);\n  if (isNaN(parsedDate.getTime())) return false; // drop articles with unparseable dates\n  return parsedDate >= sevenDaysAgo;\n});\n\n// --- AI relevance filter ---\n// Short/ambiguous keywords (like \"ai\") use word-boundary regex so they don't\n// match substrings inside words like \"paid\" or \"said\". Longer phrases are\n// checked as plain substrings since false positives there are very unlikely.\nconst wholeWordKeywords = ['ai', 'llm', 'genai'];\nconst phraseKeywords = [\n  'artificial intelligence', 'machine learning', 'chatbot',\n  'openai', 'automation', 'generative ai', 'agent', 'neural network'\n];\n\nconst wholeWordRegexes = wholeWordKeywords.map(\n  word => new RegExp(`\\\\b${word}\\\\b`, 'i')\n);\n\ndedupedArticles = dedupedArticles.filter(article => {\n  const text = (article.title + ' ' + article.description).toLowerCase();\n\n  const matchesWholeWord = wholeWordRegexes.some(regex => regex.test(text));\n  const matchesPhrase = phraseKeywords.some(phrase => text.includes(phrase));\n\n  return matchesWholeWord || matchesPhrase;\n});\n\n// --- Newest-date sorting: sort each article by pubDate, most recent first ---\ndedupedArticles.sort((a, b) => new Date(b.pubDate) - new Date(a.pubDate));\n\n// Split into per-source lists (already sorted newest-first from the step above)\nconst bySource = {};\nfor (const article of dedupedArticles) {\n  if (!bySource[article.source]) bySource[article.source] = [];\n  bySource[article.source].push(article);\n}\n\n// Round-robin pick one article at a time from each source, so no single\n// source can dominate, capped at 15 total, newest-first within each source.\nconst MAX_ARTICLES = 15;\nconst sourceKeys = Object.keys(bySource);\nconst finalArticles = [];\nlet index = 0;\n\nwhile (finalArticles.length < MAX_ARTICLES) {\n  let addedAny = false;\n  for (const key of sourceKeys) {\n    if (bySource[key][index]) {\n      finalArticles.push(bySource[key][index]);\n      addedAny = true;\n      if (finalArticles.length >= MAX_ARTICLES) break;\n    }\n  }\n  index++;\n  if (!addedAny) break; // stop once all sources are exhausted\n}\n\n// Return ONE single item containing all articles\nreturn [\n  {\n    json: {\n      articles: finalArticles,\n      articleCount: finalArticles.length,\n      sourceBreakdown: sourceKeys.map(key => ({\n        source: key,\n        count: bySource[key].length\n      }))\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        48
+      ],
+      "id": "1f9def5b-3165-4fa6-8985-e6561eb3f6d9",
+      "name": "Clean & Combine Articles"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pull the AI-generated digest text from the OpenAI node\nconst digestText =\n  $input.first().json.output?.[0]?.content?.[0]?.text;\n\nif (!digestText) {\n  throw new Error(\n    'Could not find the AI-generated digest in output[0].content[0].text'\n  );\n}\n\n// Create the displayed date using Eastern Time\nconst formattedDate = new Date().toLocaleDateString('en-US', {\n  timeZone: 'America/New_York',\n  year: 'numeric',\n  month: 'long',\n  day: 'numeric',\n});\n\n// Escape raw HTML so the model's text cannot break the email\nfunction escapeHtml(value) {\n  return String(value)\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;');\n}\n\nlet text = escapeHtml(digestText);\n\n// Convert Markdown-style bold text into HTML\ntext = text.replace(/\\*\\*(.+?)\\*\\*/g, '<strong>$1</strong>');\n\n// Convert full URLs into clickable links\ntext = text.replace(\n  /(https?:\\/\\/[^\\s)]+)/g,\n  '<a href=\"$1\" target=\"_blank\" style=\"color: #1155cc;\">$1</a>'\n);\n\n// Split the response into non-empty lines\nconst lines = text\n  .split('\\n')\n  .map((line) => line.trim())\n  .filter((line) => line.length > 0);\n\nlet htmlBody = '';\nlet inList = false;\n\nfor (const line of lines) {\n  // Handle takeaway bullet points\n  if (line.startsWith('- ')) {\n    if (!inList) {\n      htmlBody += `\n        <h2 style=\"font-size: 18px; margin-top: 24px; margin-bottom: 10px;\">\n          Key Takeaways\n        </h2>\n        <ul style=\"padding-left: 22px; margin: 10px 0;\">\n      `;\n\n      inList = true;\n    }\n\n    htmlBody += `\n      <li style=\"margin-bottom: 14px; line-height: 1.5;\">\n        ${line.slice(2)}\n      </li>\n    `;\n\n    continue;\n  }\n\n  // Close the bullet list before adding regular text\n  if (inList) {\n    htmlBody += '</ul>';\n    inList = false;\n  }\n\n  // Skip headings already supplied by the AI because the template adds them\n  if (\n    /^#+\\s/.test(line) ||\n    /^key takeaways:?$/i.test(line) ||\n    /^weekly ai (?:&amp;|&) automation digest:?$/i.test(line) ||\n    line === '---'\n  ) {\n    continue;\n  }\n\n  // Add regular text as a paragraph\n  htmlBody += `\n    <p style=\"margin: 12px 0; line-height: 1.6;\">\n      ${line}\n    </p>\n  `;\n}\n\n// Close the list if the response ends with a bullet point\nif (inList) {\n  htmlBody += '</ul>';\n}\n\n// Build the final HTML email\nconst finalDigest = `\n<!DOCTYPE html>\n<html>\n  <body style=\"margin: 0; padding: 20px; background-color: #f5f5f5;\">\n    <div\n      style=\"\n        font-family: Arial, sans-serif;\n        max-width: 650px;\n        margin: 0 auto;\n        padding: 24px;\n        background-color: #ffffff;\n        color: #222222;\n        border-radius: 8px;\n      \"\n    >\n      <h1\n        style=\"\n          font-size: 22px;\n          margin-top: 0;\n          margin-bottom: 8px;\n          border-bottom: 2px solid #444444;\n          padding-bottom: 10px;\n        \"\n      >\n        🤖 Weekly AI &amp; Automation Digest\n      </h1>\n\n      <p\n        style=\"\n          color: #666666;\n          font-size: 14px;\n          margin-top: 0;\n          margin-bottom: 22px;\n        \"\n      >\n        ${formattedDate}\n      </p>\n\n      ${htmlBody}\n\n      <hr\n        style=\"\n          margin-top: 28px;\n          border: none;\n          border-top: 1px solid #cccccc;\n        \"\n      >\n\n      <p style=\"font-size: 12px; color: #888888; line-height: 1.5;\">\n        This digest was generated automatically from TechCrunch and\n        VentureBeat AI coverage.\n      </p>\n    </div>\n  </body>\n</html>\n`;\n\n// Return one item for the Gmail node\nreturn [\n  {\n    json: {\n      digestHtml: finalDigest,\n      generatedDate: formattedDate,\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        48
+      ],
+      "id": "88b636e8-bd86-4f37-ad81-7a7199f06174",
+      "name": "Format HTML Digest"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - TechCrunch",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request - VentureBeat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - TechCrunch": {
+      "main": [
+        [
+          {
+            "node": "XML - TechCrunch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - VentureBeat": {
+      "main": [
+        [
+          {
+            "node": "XML - VentureBeat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "XML - TechCrunch": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "XML - VentureBeat": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Clean & Combine Articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Format HTML Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean & Combine Articles": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format HTML Digest": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "5b04fb5a-4c43-431f-bd69-d7dcee55c6b2",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "93ed86115a29c0432e9bef0d66d9399aa88f3a336f4492c4cb2cee5abdeb1836"
+  },
+  "nodeGroups": [],
+  "id": "kMXvmK5h81H9zkxX",
+  "tags": []
+}
